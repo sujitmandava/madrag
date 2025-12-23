@@ -1,0 +1,87 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    container_name: madrag-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - /app/__pycache__
+      - madrag_logs:/var/log/madrag
+    environment:
+      - PYTHONPATH=/app
+      - ENVIRONMENT=development
+      - LOG_LEVEL=DEBUG
+      - LOG_FILE=/var/log/madrag/madrag.log
+    command: python manage.py runserver 0.0.0.0:8000
+    networks:
+      - madrag-dev-network
+
+  frontend:
+    build:
+      context: ./ui
+      dockerfile: Dockerfile.dev
+    container_name: madrag-frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./ui:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+    command: npm run dev
+    networks:
+      - madrag-dev-network
+
+  loki:
+    image: grafana/loki:3.5.5
+    container_name: madrag-loki
+    user: "root"
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./observability/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - madrag_logs:/var/log/madrag
+    networks:
+      - madrag-dev-network
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: madrag-alloy
+    command: run /etc/alloy/config.alloy
+    volumes:
+      - ./observability/config.alloy:/etc/alloy/config.alloy:ro
+      - madrag_logs:/var/log/madrag
+    depends_on:
+      - loki
+    networks:
+      - madrag-dev-network
+
+  grafana:
+    image: grafana/grafana:11.0.0
+    container_name: madrag-grafana
+    user: "472"
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SMTP_ENABLED=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./observability/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - loki
+    networks:
+      - madrag-dev-network
+
+networks:
+  madrag-dev-network:
+    driver: bridge
+
+volumes:
+  grafana_data:
+  madrag_logs:

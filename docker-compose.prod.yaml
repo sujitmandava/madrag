@@ -1,0 +1,83 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    container_name: madrag-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - madrag_logs:/app/logs   # Docker volume for logs
+    environment:
+      - PYTHONPATH=/app
+      - ENVIRONMENT=production
+      - LOG_LEVEL=INFO
+      - LOG_FILE=/app/logs/madrag.log
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --workers 4
+    networks:
+      - madrag-prod-network
+
+  frontend:
+    build:
+      context: ./ui
+      dockerfile: Dockerfile.prod
+    container_name: madrag-frontend
+    ports:
+      - "80:80"
+    environment:
+      - NODE_ENV=production
+    depends_on:
+      - backend
+    networks:
+      - madrag-prod-network
+
+  loki:
+    image: grafana/loki:2.9.2
+    container_name: madrag-loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./observability/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - madrag_logs:/var/log/madrag   # Shared log volume
+      - loki_data:/loki               # Internal storage for WAL, chunks, index
+    networks:
+      - madrag-prod-network
+
+  alloy:
+    image: grafana/alloy:latest
+    container_name: madrag-alloy
+    command: run /etc/alloy/config.alloy
+    volumes:
+      - ./observability/config.alloy:/etc/alloy/config.alloy:ro
+      - madrag_logs:/var/log/madrag   # Shared log volume
+    depends_on:
+      - loki
+    networks:
+      - madrag-prod-network
+
+  grafana:
+    image: grafana/grafana:11.0.0
+    container_name: madrag-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_SMTP_ENABLED=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./observability/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - loki
+    networks:
+      - madrag-prod-network
+
+networks:
+  madrag-prod-network:
+    driver: bridge
+
+volumes:
+  madrag_logs:   # Docker-managed logs
+  loki_data:     # Loki internal storage
+  grafana_data:  # Grafana storage

@@ -1,0 +1,19 @@
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+local.file_match "madrag_logs" {
+  path_targets = [{"__path__" = "/var/log/madrag/*.log"}]
+}
+
+loki.source.file "madrag" {
+  targets    = local.file_match.madrag_logs.targets
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://madrag-loki:3100/loki/api/v1/push"
+  }
+}
