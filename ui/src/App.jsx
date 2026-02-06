@@ -9,12 +9,12 @@ function App() {
   const handleQuery = async (question, domain) => {
     setIsLoading(true)
     try {
-      const response = await fetch('/api/test', {
+      const response = await fetch('/api/query', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ question, domain }),
+        body: JSON.stringify({ question, domain, max_results: 5 }),
       })
       
       if (!response.ok) {

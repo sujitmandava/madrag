@@ -1,5 +1,5 @@
 # MADRAG - Modular Adaptive Domain RAG
-A lightweight, modular RAG system where each domain (e.g., global_dev, healthcare, finance) can plug in its own dataset and config file.
+A lightweight, modular RAG system where each domain (e.g., global-development, healthcare, finance) can plug in its own dataset and config file.
 
 ## Run API
 ```bash
@@ -8,7 +8,9 @@ uvicorn api.main:app --reload
 
 Query example:
 ```bash
-curl -X POST 'http://localhost:8000/query?question=What%20is%20the%20poverty%20rate%20in%20India%3F&domain=global_dev'
+curl -X POST 'http://localhost:8000/query' \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"What is the poverty rate in India?","domain":"global-development","max_results":5}'
 ```
 """
 

@@ -6,6 +6,7 @@ import os
 import yaml
 import shutil
 from datetime import datetime
+from core.config import DOMAINS_DIR, domain_config_path, resolve_data_path
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -29,19 +30,21 @@ async def get_system_status():
     domains_count = 0
     total_documents = 0
     
-    if os.path.exists("domains"):
-        for domain in os.listdir("domains"):
-            domain_path = os.path.join("domains", domain)
-            if os.path.isdir(domain_path):
+    if DOMAINS_DIR.exists():
+        for domain in os.listdir(DOMAINS_DIR):
+            domain_path = DOMAINS_DIR / domain
+            if domain_path.is_dir():
                 domains_count += 1
                 
-                config_path = os.path.join(domain_path, "config.yaml")
-                if os.path.exists(config_path):
-                    with open(config_path, 'r') as f:
+                config_path = domain_path / "config.yaml"
+                if config_path.exists():
+                    with open(config_path, 'r', encoding='utf-8') as f:
                         config = yaml.safe_load(f)
                     
-                    if 'data_path' in config and os.path.exists(config['data_path']):
-                        total_documents += len(os.listdir(config['data_path']))
+                    if 'data_path' in config:
+                        data_path = resolve_data_path(config['data_path'])
+                        if data_path.exists():
+                            total_documents += len(os.listdir(data_path))
     
     return SystemStatus(
         status="operational",
@@ -58,34 +61,34 @@ async def get_system_status():
 @router.post("/domains")
 async def create_domain(domain: DomainCreate):
     """Create a new domain"""
-    domain_path = f"domains/{domain.name}"
+    domain_path = DOMAINS_DIR / domain.name
     
-    if os.path.exists(domain_path):
+    if domain_path.exists():
         raise HTTPException(status_code=400, detail="Domain already exists")
     
     # Create domain directory
     os.makedirs(domain_path, exist_ok=True)
     
     # Create config file
-    config_path = os.path.join(domain_path, "config.yaml")
-    with open(config_path, 'w') as f:
+    config_path = domain_path / "config.yaml"
+    with open(config_path, 'w', encoding='utf-8') as f:
         yaml.dump(domain.config, f)
     
     # Create data directory if specified
     if 'data_path' in domain.config:
-        os.makedirs(domain.config['data_path'], exist_ok=True)
+        os.makedirs(resolve_data_path(domain.config['data_path']), exist_ok=True)
     
     return {"message": f"Domain '{domain.name}' created successfully"}
 
 @router.put("/domains/{domain_name}")
 async def update_domain(domain_name: str, domain_update: DomainUpdate):
     """Update domain configuration"""
-    config_path = f"domains/{domain_name}/config.yaml"
+    config_path = domain_config_path(domain_name)
     
-    if not os.path.exists(config_path):
+    if not config_path.exists():
         raise HTTPException(status_code=404, detail="Domain not found")
     
-    with open(config_path, 'w') as f:
+    with open(config_path, 'w', encoding='utf-8') as f:
         yaml.dump(domain_update.config, f)
     
     return {"message": f"Domain '{domain_name}' updated successfully"}
@@ -93,9 +96,9 @@ async def update_domain(domain_name: str, domain_update: DomainUpdate):
 @router.delete("/domains/{domain_name}")
 async def delete_domain(domain_name: str):
     """Delete a domain"""
-    domain_path = f"domains/{domain_name}"
+    domain_path = DOMAINS_DIR / domain_name
     
-    if not os.path.exists(domain_path):
+    if not domain_path.exists():
         raise HTTPException(status_code=404, detail="Domain not found")
     
     shutil.rmtree(domain_path)
@@ -120,7 +123,7 @@ async def create_backup():
     os.makedirs(backup_path, exist_ok=True)
     
     # Copy domains directory
-    if os.path.exists("domains"):
-        shutil.copytree("domains", os.path.join(backup_path, "domains"))
+    if DOMAINS_DIR.exists():
+        shutil.copytree(DOMAINS_DIR, os.path.join(backup_path, "domains"))
     
     return {"message": f"Backup created: {backup_name}"}

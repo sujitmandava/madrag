@@ -4,6 +4,8 @@ services:
       context: ./backend
       dockerfile: Dockerfile.dev
     container_name: madrag-backend
+    env_file:
+      - .env
     ports:
       - "8000:8000"
     volumes:
@@ -24,6 +26,8 @@ services:
       context: ./ui
       dockerfile: Dockerfile.dev
     container_name: madrag-frontend
+    env_file:
+      - .env
     ports:
       - "3000:3000"
     volumes:
@@ -39,6 +43,8 @@ services:
     image: grafana/loki:3.5.5
     container_name: madrag-loki
     user: "root"
+    env_file:
+      - .env
     ports:
       - "3100:3100"
     command: -config.file=/etc/loki/loki-config.yaml
@@ -51,6 +57,8 @@ services:
   alloy:
     image: grafana/alloy:latest
     container_name: madrag-alloy
+    env_file:
+      - .env
     command: run /etc/alloy/config.alloy
     volumes:
       - ./observability/config.alloy:/etc/alloy/config.alloy:ro
@@ -64,6 +72,8 @@ services:
     image: grafana/grafana:11.0.0
     container_name: madrag-grafana
     user: "472"
+    env_file:
+      - .env
     ports:
       - "3001:3000"
     environment:

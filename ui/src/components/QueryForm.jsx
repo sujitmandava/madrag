@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 
 const QueryForm = ({ onSubmit, isLoading }) => {
   const [question, setQuestion] = useState('')
-  const [domain, setDomain] = useState('')
+  const [domain, setDomain] = useState('global-development')
 
   const handleSubmit = (e) => {
     e.preventDefault()

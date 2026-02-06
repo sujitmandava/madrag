@@ -1,5 +1,5 @@
 domain_name: "Global Development Indicators"
-data_path: "./domains/global_dev/data"
+data_path: "./domains/global-development/data"
 embedding_model: "sentence-transformers/all-MiniLM-L6-v2"
 vector_store: "faiss"
 llm_model: "gpt-4"

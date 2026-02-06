@@ -10,6 +10,7 @@ from core.ingest import load_documents
 from core.embed import get_embedder, generate_embeddings
 from core.index import create_index, retrieve
 from core.generate import generate_answer
+from core.config import DOMAINS_DIR, domain_config_path, resolve_data_path
 
 # Import logging and middleware
 from core.logging_config import init_default_logging, get_logger
@@ -55,12 +56,12 @@ api_logger.info("Madrag RAG API starting up", extra={
 # Pydantic models for request/response
 class QueryRequest(BaseModel):
     question: str
-    # domain: str = "global-development"
+    domain: str = "global-development"
     max_results: Optional[int] = 5
 
 class QueryResponse(BaseModel):
     answer: str
-    # domain: str
+    domain: str
     context_docs: List[str]
     confidence_score: Optional[float] = None
 
@@ -74,10 +75,10 @@ class DocumentResponse(BaseModel):
     metadata: dict
     created_at: str
 
-# class DomainInfo(BaseModel):
-#     name: str
-#     config: dict
-#     document_count: int
+class DomainInfo(BaseModel):
+    name: str
+    config: dict
+    document_count: int
 
 # Health check endpoint
 @app.get("/health", tags=["Health"])
@@ -127,11 +128,11 @@ async def query_documents(request: QueryRequest):
     
     try:
         # Check domain configuration
-        config_path = f'domains/{request.domain}/config.yaml'
-        if not os.path.exists(config_path):
+        config_path = domain_config_path(request.domain)
+        if not config_path.exists():
             api_logger.error(f"Domain configuration not found", extra={
                 'domain': request.domain,
-                'config_path': config_path,
+                'config_path': str(config_path),
                 'operation': 'domain_not_found'
             })
             raise HTTPException(
@@ -141,11 +142,12 @@ async def query_documents(request: QueryRequest):
         
         api_logger.info(f"Loading domain configuration", extra={
             'domain': request.domain,
-            'config_path': config_path,
+            'config_path': str(config_path),
             'operation': 'config_loading'
         })
         
-        config = yaml.safe_load(open(config_path))
+        with open(config_path, "r", encoding="utf-8") as f:
+            config = yaml.safe_load(f)
         
         # Load documents
         api_logger.info(f"Loading documents for domain", extra={
@@ -154,7 +156,8 @@ async def query_documents(request: QueryRequest):
             'operation': 'document_loading'
         })
         
-        docs = load_documents(config['data_path'])
+        data_path = resolve_data_path(config['data_path'])
+        docs = load_documents(str(data_path))
         
         # Initialize embedding model
         api_logger.info(f"Initializing embedding model", extra={
@@ -257,21 +260,23 @@ async def get_domains():
     """Get list of available domains"""
     try:
         domains = []
-        domains_dir = "domains"
+        domains_dir = DOMAINS_DIR
         
-        if os.path.exists(domains_dir):
+        if domains_dir.exists():
             for domain_name in os.listdir(domains_dir):
-                domain_path = os.path.join(domains_dir, domain_name)
-                if os.path.isdir(domain_path):
-                    config_path = os.path.join(domain_path, "config.yaml")
-                    if os.path.exists(config_path):
-                        with open(config_path, 'r') as f:
+                domain_path = domains_dir / domain_name
+                if domain_path.is_dir():
+                    config_path = domain_path / "config.yaml"
+                    if config_path.exists():
+                        with open(config_path, 'r', encoding='utf-8') as f:
                             config = yaml.safe_load(f)
                         
                         # Count documents in the domain
                         doc_count = 0
-                        if 'data_path' in config and os.path.exists(config['data_path']):
-                            doc_count = len(os.listdir(config['data_path']))
+                        if 'data_path' in config:
+                            data_path = resolve_data_path(config['data_path'])
+                            if data_path.exists():
+                                doc_count = len(os.listdir(data_path))
                         
                         domains.append(DomainInfo(
                             name=domain_name,
@@ -289,20 +294,22 @@ async def get_domains():
 async def get_domain(domain_name: str):
     """Get details of a specific domain"""
     try:
-        config_path = f'domains/{domain_name}/config.yaml'
-        if not os.path.exists(config_path):
+        config_path = domain_config_path(domain_name)
+        if not config_path.exists():
             raise HTTPException(
                 status_code=404, 
                 detail=f"Domain '{domain_name}' not found"
             )
         
-        with open(config_path, 'r') as f:
+        with open(config_path, 'r', encoding='utf-8') as f:
             config = yaml.safe_load(f)
         
         # Count documents
         doc_count = 0
-        if 'data_path' in config and os.path.exists(config['data_path']):
-            doc_count = len(os.listdir(config['data_path']))
+        if 'data_path' in config:
+            data_path = resolve_data_path(config['data_path'])
+            if data_path.exists():
+                doc_count = len(os.listdir(data_path))
         
         return DomainInfo(
             name=domain_name,
@@ -324,15 +331,17 @@ async def search_documents(
 ):
     """Search for documents without generating answers"""
     try:
-        config_path = f'domains/{domain}/config.yaml'
-        if not os.path.exists(config_path):
+        config_path = domain_config_path(domain)
+        if not config_path.exists():
             raise HTTPException(
                 status_code=404, 
                 detail=f"Domain '{domain}' not found"
             )
         
-        config = yaml.safe_load(open(config_path))
-        docs = load_documents(config['data_path'])
+        with open(config_path, "r", encoding="utf-8") as f:
+            config = yaml.safe_load(f)
+        data_path = resolve_data_path(config['data_path'])
+        docs = load_documents(str(data_path))
         embedder = get_embedder(config['embedding_model'])
         doc_embeds = generate_embeddings(embedder, docs)
         index = create_index(doc_embeds)
@@ -364,7 +373,7 @@ async def get_api_stats():
     """Get API usage statistics"""
     # This is a placeholder - you can implement actual statistics tracking
     return {
-        "total_domains": len([d for d in os.listdir("domains") if os.path.isdir(f"domains/{d}")]),
+        "total_domains": len([d for d in os.listdir(DOMAINS_DIR) if (DOMAINS_DIR / d).is_dir()]) if DOMAINS_DIR.exists() else 0,
         "api_version": "1.0.0",
         "status": "operational"
     }
